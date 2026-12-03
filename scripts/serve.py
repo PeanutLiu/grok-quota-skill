@@ -150,6 +150,7 @@ def parse_args():
     p.add_argument("--model", default=None)
     p.add_argument("--base", default=None)
     p.add_argument("--timeout", type=float, default=12.0)
+    p.add_argument("--retries", type=int, default=3, help="transport retries per probe")
     return p.parse_args()
 
 
@@ -173,7 +174,8 @@ def main() -> int:
     Handler.token = args.token
     Handler.ttl = max(0.0, args.ttl)
     Handler.probe_args = SimpleNamespace(
-        auth_file=args.auth_file, model=args.model, base=args.base, timeout=args.timeout
+        auth_file=args.auth_file, model=args.model, base=args.base,
+        timeout=args.timeout, retries=args.retries,
     )
 
     try:

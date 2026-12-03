@@ -72,6 +72,17 @@ python scripts/quota.py --json # 机器可读
 
 Windows 双击 `quota.bat` 等同单次查询。
 
+## 五、bot 自己有一台电脑时（不经本机）
+
+bot 的沙箱里有 Python 且能上网，就把自己当数据方：
+
+```bash
+git clone https://github.com/PeanutLiu/grok-quota-skill.git
+python grok-quota-skill/scripts/quota.py
+```
+
+有 `GROK_TOKEN` 或本地 `~/.grok/auth.json` 时给真实结论；都没有会返回「额度：凭证缺失」，此时不要编造额度，让用户在有凭证的机器上跑 `serve.py` 并把地址给你。
+
 ## 硬规则
 
 - 绝不调用 `grok` CLI，也不执行 `grok update`；本 skill 只走 HTTP。

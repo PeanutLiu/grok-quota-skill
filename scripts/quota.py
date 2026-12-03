@@ -18,6 +18,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -25,7 +26,7 @@ from pathlib import Path
 
 CLI_BASE = "https://cli-chat-proxy.grok.com/v1"
 API_BASE = "https://api.x.ai/v1"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 MIN_CLIENT_VERSION = "1.0.13"
 FALLBACK_MODEL = "grok-4.7"
 
@@ -107,8 +108,23 @@ def token_expired(expires_at) -> bool:
 # ---------------------------------------------------------------------- http
 
 
-def request(url: str, token: str, payload=None, timeout: float = 12.0, versioned: bool = True):
-    """Return (status, body_text). status is None on transport failure."""
+def request(url: str, token: str, payload=None, timeout: float = 12.0, versioned: bool = True,
+            attempts: int = 3):
+    """Return (status, body_text). status is None on transport failure.
+
+    A 1-token probe over a long-lived connection gets reset now and then; one
+    reset must not turn a real answer into "network down", so transport
+    failures are retried a few times before giving up.
+    """
+    tries = max(1, attempts)
+    for i in range(tries):
+        status, body = _request_once(url, token, payload, timeout, versioned)
+        if status is not None or i == tries - 1:
+            return status, body
+        time.sleep(0.4 * (2 ** i))
+
+
+def _request_once(url: str, token: str, payload=None, timeout: float = 12.0, versioned: bool = True):
     headers = {
         "Authorization": "Bearer " + token,
         "Accept": "application/json",
@@ -166,8 +182,8 @@ def _error_code(body: str) -> str:
 # ---------------------------------------------------------------------- main
 
 
-def pick_model(base: str, token: str, timeout: float, versioned: bool):
-    status, body = request(base + "/models", token, timeout=timeout, versioned=versioned)
+def pick_model(base: str, token: str, timeout: float, versioned: bool, attempts: int = 3):
+    status, body = request(base + "/models", token, timeout=timeout, versioned=versioned, attempts=attempts)
     if status != 200:
         return None, status, body
     try:
@@ -181,7 +197,8 @@ def pick_model(base: str, token: str, timeout: float, versioned: bool):
 
 
 def run(args) -> dict:
-    auth_file = Path(os.path.expanduser(args.auth_file)) if args.auth_file else Path.home() / ".grok" / "auth.json"
+    auth_path = args.auth_file or os.environ.get("GROK_AUTH_FILE")
+    auth_file = Path(os.path.expanduser(auth_path)) if auth_path else Path.home() / ".grok" / "auth.json"
     token, expires_at, source = load_credential(auth_file)
     if not token:
         return {"status": "no_credential", "detail": source}
@@ -192,10 +209,11 @@ def run(args) -> dict:
     base = args.base or (API_BASE if is_api_key else CLI_BASE)
     versioned = not is_api_key
     timeout = max(1.0, args.timeout)
+    attempts = max(1, args.retries)
 
     model = args.model
     if not model:
-        model, models_status, models_body = pick_model(base, token, timeout, versioned)
+        model, models_status, models_body = pick_model(base, token, timeout, versioned, attempts)
         if model is None:
             verdict = classify(models_status, models_body)
             verdict["source"] = source
@@ -207,12 +225,12 @@ def run(args) -> dict:
         "max_tokens": 1,
         "stream": False,
     }
-    status, body = request(base + "/chat/completions", token, payload, timeout, versioned)
+    status, body = request(base + "/chat/completions", token, payload, timeout, versioned, attempts)
     verdict = classify(status, body)
     verdict.update({"model": model, "http": status, "source": source})
     if status in (400, 404) and "model" in (body or "").lower() and model != FALLBACK_MODEL:
         payload["model"] = FALLBACK_MODEL
-        status, body = request(base + "/chat/completions", token, payload, timeout, versioned)
+        status, body = request(base + "/chat/completions", token, payload, timeout, versioned, attempts)
         verdict = classify(status, body)
         verdict.update({"model": FALLBACK_MODEL, "http": status, "source": source})
     return verdict
@@ -225,6 +243,7 @@ def main() -> int:
     parser.add_argument("--base", default=None, help="API base, default auto-detect")
     parser.add_argument("--auth-file", default=None, help="default ~/.grok/auth.json")
     parser.add_argument("--timeout", type=float, default=12.0)
+    parser.add_argument("--retries", type=int, default=3, help="transport retries (default 3)")
     args = parser.parse_args()
 
     verdict = run(args)

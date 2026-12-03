@@ -81,10 +81,12 @@ call is accepted right now.
 | `额度：凭证失效` | HTTP 401/403 | Token rejected |
 | `额度：凭证过期` | local `expires_at` | Re-login needed, no request sent |
 | `额度：凭证缺失` | no token found | Nothing to authenticate with |
-| `额度：网络不通` | transport error | DNS / proxy / offline |
+| `额度：网络不通` | transport error | DNS / proxy / offline (already retried 3×) |
+| `额度：无法判断` | unexpected status | Endpoint changed; inspect `?format=json` |
 
 Cost per check: one request with `max_tokens=1`, plus one free `/models` call to
-resolve a valid model id.
+resolve a valid model id. Transport resets are retried (`--retries`, default 3)
+so one dropped TLS connection cannot turn a real answer into "网络不通".
 
 ## Install
 
@@ -104,7 +106,12 @@ python scripts/serve.py --port 8787          # long-running endpoint for a bot
 python scripts/quota.py                      # one-shot
 python scripts/quota.py --json
 python scripts/quota.py --auth-file /path/to/auth.json --timeout 8
+python scripts/quota.py --retries 5           # transport retries, default 3
 ```
+
+If the bot has its own computer with Python and internet, it can run the probe
+itself — clone the repo, run `scripts/quota.py`, and supply `GROK_TOKEN` (or a
+local `auth.json`). Without either it answers `额度：凭证缺失`; it must not guess.
 
 Windows: `py -3 scripts/quota.py`.
 
