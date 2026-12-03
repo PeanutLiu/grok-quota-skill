@@ -37,6 +37,36 @@ tokens, and the latest line is mirrored to `quota-status.txt` for same-host read
 Remote bot: `--host 0.0.0.0 --token <secret>`; binding a public interface without a
 token is refused on purpose.
 
+## Permanent install (Windows)
+
+Double-click **`install.bat`** once. It registers a per-user Scheduled Task
+`GrokQuotaServer` that:
+
+- starts `pythonw.exe` at logon, 10 s delay, no console window,
+- restarts within 1 minute if the process dies,
+- survives reboots, needs no admin rights, no open terminal.
+
+```bash
+python scripts/install.py --status   # task registered? endpoint alive? current answer?
+python scripts/install.py --remove   # or double-click uninstall.bat
+```
+
+Logs go to `quota-server.log`. The server warms its cache at startup, so the first
+bot request is already fast. Starting a second instance on the same port exits
+quietly instead of fighting for the socket.
+
+macOS / Linux: run `scripts/serve.py` under systemd or launchd; the installer only
+handles Windows Task Scheduler.
+
+### One caveat worth knowing
+
+The service is permanent; the credential may not be. Grok's OIDC access token
+expires after a few hours and is refreshed by the Grok client itself, not by this
+script (deliberately — it never writes to `auth.json`). While expired, `/quota`
+returns `额度：凭证过期`, which is a truthful answer rather than a crash. Opening
+the Grok client once refreshes the file. Set `GROK_TOKEN` to an `xai-` API key if
+you want a credential that does not expire.
+
 ## What it actually reports
 
 xAI does not expose a numeric credit balance over the API. So the skill reports

@@ -9,3 +9,5 @@ auth.json
 *.token
 .env
 quota-status.txt
+*.log
+.task.xml

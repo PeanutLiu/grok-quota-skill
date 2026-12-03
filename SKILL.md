@@ -15,13 +15,15 @@ metadata:
 
 ## 一、数据方（本机，持有 xAI 凭证）
 
-双击 `serve.bat`，或：
+**永久方式（推荐）**：双击 `install.bat` 一次。注册当前用户的计划任务 `GrokQuotaServer`，登录后自动启动 `pythonw.exe`，无窗口，进程死了 1 分钟内自动重启，重启电脑依然生效，不需要管理员权限。
 
-```bash
-python scripts/serve.py --port 8787
-```
+- 查看：`python scripts/install.py --status`
+- 卸载：双击 `uninstall.bat`
+- 日志：`quota-server.log`
 
-窗口保持打开。控制台会打印 `Endpoint for the bot: http://127.0.0.1:8787/quota`。
+**临时方式**：双击 `serve.bat`，或 `python scripts/serve.py --port 8787`，窗口关掉即停。
+
+启动时会在后台预热一次结果，所以 bot 的第一次请求也很快。同一端口重复启动会安静退出，不会抢占端口。
 
 | 请求 | 返回 |
 | --- | --- |
@@ -73,6 +75,7 @@ Windows 双击 `quota.bat` 等同单次查询。
 ## 硬规则
 
 - 绝不调用 `grok` CLI，也不执行 `grok update`；本 skill 只走 HTTP。
-- 绝不打印、回显、上传 token 或 `auth.json` 字段。
+- 绝不打印、回显、上传 token 或 `auth.json` 字段；也不改写 `auth.json`。
 - 探测固定 `max_tokens=1`；不要把 ttl 调到 0 来"求实时"，那只是烧 token。
 - 回复永远一行。用户追问原因时才展开：欠费去 https://grok.com/?_s=usage ，限流等几分钟，凭证问题重新登录。
+- 凭证过期不是故障：`额度：凭证过期` 是有效答案，打开一次 Grok 客户端即可刷新凭证文件。
