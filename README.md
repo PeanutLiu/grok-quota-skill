@@ -13,6 +13,30 @@ No arguments, no install, no terminal knowledge required.
 
 Everything else: `python scripts/quota.py`.
 
+## Bot asks, this machine answers
+
+If a bot needs the number on demand, run the endpoint instead of the one-shot probe:
+
+```bash
+python scripts/serve.py --port 8787      # or double-click serve.bat
+```
+
+```bash
+curl -s http://127.0.0.1:8787/quota
+# 额度：已耗尽（personal-team-blocked:spending-limit）
+```
+
+| Route | Returns |
+| --- | --- |
+| `GET /quota` | one plain-text line |
+| `GET /quota?format=json` | `status` / `code` / `text` / `http` |
+| `GET /health` | `{"ok":true}` |
+
+Answers are cached for `--ttl` seconds (default 60), so a chatty bot cannot burn
+tokens, and the latest line is mirrored to `quota-status.txt` for same-host readers.
+Remote bot: `--host 0.0.0.0 --token <secret>`; binding a public interface without a
+token is refused on purpose.
+
 ## What it actually reports
 
 xAI does not expose a numeric credit balance over the API. So the skill reports
@@ -46,7 +70,8 @@ Requirements: Python 3.8+, standard library only. No `pip install`.
 ## Use
 
 ```bash
-python scripts/quota.py
+python scripts/serve.py --port 8787          # long-running endpoint for a bot
+python scripts/quota.py                      # one-shot
 python scripts/quota.py --json
 python scripts/quota.py --auth-file /path/to/auth.json --timeout 8
 ```

@@ -1,74 +1,78 @@
 ---
 name: grok-quota
 description: >
-  Check whether the current Grok account still has quota. Use when the user asks
-  "还剩多少额度", "额度用完了吗", "还能不能继续调用", "是不是欠费了", or when a model
-  call fails with 402/429 and you need to confirm the cause. Runs a one-line probe
-  and answers in a single short sentence.
+  Answer "还剩多少额度 / 额度用完了吗 / 还能不能继续调用" for a Grok account.
+  Two roles: a machine with credentials serves one HTTP endpoint, a bot asks that
+  endpoint and repeats the one-line answer. Use when a quota question arrives or
+  when a model call fails with 402/429 and the cause must be confirmed.
 metadata:
-  short-description: "查 Grok 剩余额度，一行结论"
+  short-description: "bot 问一句，本机回一行额度"
 ---
 
 # Grok Quota
 
-Answer quota questions with one command and one line. No narration.
+分工固定：**有凭证的一端起服务，bot 只负责问和复述。**
 
-## Run
+## 一、数据方（本机，持有 xAI 凭证）
 
-```bash
-python scripts/quota.py
-```
-
-Windows 上若 `python` 不可用，用 `py -3 scripts/quota.py`；人类用户可直接双击仓库根目录的 `quota.bat`。
-
-输出示例：
-
-```
-额度：可用
-额度：已耗尽（personal-team-blocked:spending-limit）
-额度：限流中
-额度：凭证失效
-额度：凭证过期
-额度：凭证缺失
-额度：网络不通
-```
-
-## Reply rules
-
-1. 只回这一行，或把它塞进一句自然语言（例如"额度已经用完了"），不加解释、不加建议列表。
-2. 用户追问原因或怎么恢复时，才补充：
-   - `已耗尽` → 充值或订阅 SuperGrok：https://grok.com/?_s=usage
-   - `限流中` → 等几分钟再试，不是额度问题
-   - `凭证失效 / 凭证过期` → 重新登录 Grok 客户端，或设置 `GROK_TOKEN`
-   - `网络不通` → 本地网络或代理问题，与额度无关
-3. 不要复述探测过程，不要贴原始 JSON，除非用户明确要 `--json`。
-
-## Machine readable
+双击 `serve.bat`，或：
 
 ```bash
-python scripts/quota.py --json
+python scripts/serve.py --port 8787
 ```
 
-退出码可直接用于分支判断：
+窗口保持打开。控制台会打印 `Endpoint for the bot: http://127.0.0.1:8787/quota`。
 
-| 退出码 | 含义 |
+| 请求 | 返回 |
 | --- | --- |
-| 0 | 有额度 |
-| 2 | 额度耗尽 |
-| 3 | 凭证问题（缺失/失效/过期） |
-| 4 | 限流 |
-| 5 | 网络或未知 |
+| `GET /quota` | `额度：已耗尽（personal-team-blocked:spending-limit）`（纯文本，一行） |
+| `GET /quota?format=json` | `{"status":"exhausted","code":"...","text":"额度：已耗尽",...}` |
+| `GET /health` | `{"ok":true}` |
 
-## Config
+结果缓存 `--ttl` 秒（默认 60），bot 连续追问不会重复消耗 token。每次刷新同时写 `quota-status.txt`，同机 bot 也可直接读文件。
 
-| 变量 | 作用 | 默认 |
+## 二、询问方（bot）
+
+用户问额度时，bot 执行：
+
+```bash
+curl -s http://127.0.0.1:8787/quota
+```
+
+把返回的那一行原样发出，不加解释、不加建议。需要结构化判断时用 `?format=json`，看 `status` 字段：
+
+| status | 含义 | 退出语义 |
 | --- | --- | --- |
-| `GROK_TOKEN` | 直接给 bearer token，优先级最高 | 空 |
-| `GROK_AUTH_FILE` | 凭证文件路径 | `~/.grok/auth.json` |
-| `GROK_CLIENT_VERSION` | 请求头 `x-grok-client-version` | `1.0.100` |
+| `ok` | 有额度 | 0 |
+| `exhausted` | 欠费或超额 | 2 |
+| `rate_limited` | 限流，不是欠费 | 4 |
+| `auth` / `expired` / `no_credential` | 凭证问题 | 3 |
+| `unreachable` / `unknown` | 网络或未知 | 5 |
 
-## Hard rules
+bot 拿不到服务时（连接被拒），直接说"额度服务没开"，不要瞎猜额度。
 
-- 绝不调用 `grok` CLI，也不执行 `grok update`。本 skill 只走 HTTP。
-- 绝不打印、回显、上传 token 或 `auth.json` 的任何字段。
-- 探测请求固定 `max_tokens=1`，只花 1 个 token 量级；不要为了"更准"改成正常对话。
+## 三、跨机
+
+bot 不在本机时：
+
+```bash
+python scripts/serve.py --host 0.0.0.0 --port 8787 --token <随机串>
+```
+
+bot 侧 `curl -s "http://<ip>:8787/quota?token=<随机串>"`。绑定非本机地址而不给 `--token` 会直接拒绝启动，这是刻意的。
+
+## 四、不起服务也能查
+
+```bash
+python scripts/quota.py        # 单次，一行结果
+python scripts/quota.py --json # 机器可读
+```
+
+Windows 双击 `quota.bat` 等同单次查询。
+
+## 硬规则
+
+- 绝不调用 `grok` CLI，也不执行 `grok update`；本 skill 只走 HTTP。
+- 绝不打印、回显、上传 token 或 `auth.json` 字段。
+- 探测固定 `max_tokens=1`；不要把 ttl 调到 0 来"求实时"，那只是烧 token。
+- 回复永远一行。用户追问原因时才展开：欠费去 https://grok.com/?_s=usage ，限流等几分钟，凭证问题重新登录。

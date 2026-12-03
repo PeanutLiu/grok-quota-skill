@@ -8,3 +8,4 @@ venv/
 auth.json
 *.token
 .env
+quota-status.txt
