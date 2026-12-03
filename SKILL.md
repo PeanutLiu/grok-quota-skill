@@ -19,7 +19,7 @@ Answer quota questions with one command and one line. No narration.
 python scripts/quota.py
 ```
 
-Windows 上若 `python` 不可用，用 `py -3 scripts/quota.py`。
+Windows 上若 `python` 不可用，用 `py -3 scripts/quota.py`；人类用户可直接双击仓库根目录的 `quota.bat`。
 
 输出示例：
 

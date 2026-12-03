@@ -6,6 +6,13 @@ Unlike most quota checkers, this one **never calls the `grok` CLI**. It talks HT
 directly to the model endpoint, so it works inside a bot / sandbox / container
 where the CLI binary is absent.
 
+## 30 seconds
+
+Windows: double-click `quota.bat`. One line appears, press any key to close.
+No arguments, no install, no terminal knowledge required.
+
+Everything else: `python scripts/quota.py`.
+
 ## What it actually reports
 
 xAI does not expose a numeric credit balance over the API. So the skill reports
