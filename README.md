@@ -1,0 +1,80 @@
+# grok-quota
+
+Answer "还剩多少额度" in one line, for AI agents running on a Grok account.
+
+Unlike most quota checkers, this one **never calls the `grok` CLI**. It talks HTTP
+directly to the model endpoint, so it works inside a bot / sandbox / container
+where the CLI binary is absent.
+
+## What it actually reports
+
+xAI does not expose a numeric credit balance over the API. So the skill reports
+the only thing that is both authoritative and cheap: whether a real inference
+call is accepted right now.
+
+| Verdict | Trigger | Meaning |
+| --- | --- | --- |
+| `额度：可用` | HTTP 200 | A live call succeeded, quota exists |
+| `额度：已耗尽` | HTTP 402 | Credits / subscription exhausted (`spending-limit`) |
+| `额度：限流中` | HTTP 429 | Rate limited, quota still fine |
+| `额度：凭证失效` | HTTP 401/403 | Token rejected |
+| `额度：凭证过期` | local `expires_at` | Re-login needed, no request sent |
+| `额度：凭证缺失` | no token found | Nothing to authenticate with |
+| `额度：网络不通` | transport error | DNS / proxy / offline |
+
+Cost per check: one request with `max_tokens=1`, plus one free `/models` call to
+resolve a valid model id.
+
+## Install
+
+```bash
+git clone https://github.com/PeanutLiu/grok-quota-skill.git ~/.grok/skills/grok-quota
+```
+
+Or drop the folder anywhere on `PYTHONPATH`-adjacent and point your agent at
+`scripts/quota.py`.
+
+Requirements: Python 3.8+, standard library only. No `pip install`.
+
+## Use
+
+```bash
+python scripts/quota.py
+python scripts/quota.py --json
+python scripts/quota.py --auth-file /path/to/auth.json --timeout 8
+```
+
+Windows: `py -3 scripts/quota.py`.
+
+## Credentials
+
+Resolution order:
+
+1. `GROK_TOKEN` environment variable.
+2. `GROK_AUTH_FILE`.
+3. `~/.grok/auth.json` — the OIDC record written by the Grok client, parsed in
+   place, read-only.
+
+Tokens starting with `xai-` are treated as xAI API keys and routed to
+`https://api.x.ai/v1`; everything else goes to the Grok client proxy and carries
+the `x-grok-client-version` header the proxy requires (minimum `1.0.13`).
+
+## Exit codes
+
+`0` ok · `2` exhausted · `3` credential · `4` rate limited · `5` network/unknown
+
+Useful in shell:
+
+```bash
+python scripts/quota.py >/dev/null || echo "no quota"
+```
+
+## Privacy
+
+- The repository contains no credentials, no account identifiers, no absolute paths.
+- The script reads your local auth file at runtime and never writes to it.
+- Tokens are never printed, logged, or included in `--json` output.
+
+## License
+
+MIT
